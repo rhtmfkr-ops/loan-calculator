@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>잔여 대출 상환 시뮬레이터</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Google Fonts: Inter & Noto Sans KR -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans KR', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans KR', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    /* 숫자 입력창 화살표 숨김 (깔끔한 핀테크 UI) */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+    /* 커스텀 스크롤바 */
+    .custom-scrollbar::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 4px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col">
+
+  <!-- 상단 헤더 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center text-white shadow-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">잔여 대출 상환 시뮬레이터</h1>
+          <p class="text-xs text-slate-500 hidden sm:block">원금·원리금균등·만기일시 및 중도상환 스노우볼 효과 정밀 분석</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnResetTop" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition">
+          조건 초기화
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 컨테이너 -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 flex-1">
+
+    <!-- 1. 상단 조건 입력 패널 -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-100">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">대출 조건 설정</h2>
+          <p class="text-xs text-slate-500 mt-0.5">조건을 입력하거나 변경하면 하단 결과와 차트가 실시간으로 업데이트됩니다.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnCalculate" type="button" class="px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-sm transition">
+            계산하기
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- 좌측 기본 대출 정보 (7컬럼) -->
+        <div class="lg:col-span-7 space-y-5">
+          <!-- 잔여 대출 원금 -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="inputBalance" class="text-sm font-semibold text-slate-700">잔여 대출 원금</label>
+              <span id="balanceKorean" class="text-xs font-semibold text-brand-600">1억 원</span>
+            </div>
+            <div class="relative">
+              <input id="inputBalance" type="text" inputmode="numeric" value="100,000,000"
+                class="w-full pl-4 pr-10 py-2.5 text-base font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition" />
+              <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-500">원</span>
+            </div>
+            <!-- 빠른 증감 버튼 -->
+            <div class="flex flex-wrap gap-1.5 mt-2">
+              <button type="button" data-add-balance="10000000" class="quick-bal-btn px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition">+1천만</button>
+              <button type="button" data-add-balance="50000000" class="quick-bal-btn px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition">+5천만</button>
+              <button type="button" data-add-balance="100000000" class="quick-bal-btn px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition">+1억</button>
+              <button type="button" data-add-balance="-10000000" class="quick-bal-btn px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition">-1천만</button>
+              <button type="button" id="btnResetBalance" class="px-2.5 py-1.5 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition">초기화</button>
+            </div>
+          </div>
+
+          <!-- 연 이자율 & 잔여 상환 기간 -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- 연 이자율 -->
+            <div>
+              <label for="inputRate" class="block text-sm font-semibold text-slate-700 mb-1.5">연 이자율</label>
+              <div class="relative">
+                <input id="inputRate" type="number" step="0.01" min="0" max="30" value="4.0"
+                  class="w-full pl-4 pr-10 py-2.5 text-base font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition" />
+                <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-500">%</span>
+              </div>
+              <p class="text-xs text-slate-400 mt-1.5">소수점 둘째 자리까지 입력 (예: 4.00)</p>
+            </div>
+
+            <!-- 잔여 상환 기간 -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="text-sm font-semibold text-slate-700">잔여 상환 기간</label>
+                <span id="totalMonthsBadge" class="text-xs font-semibold text-slate-500">총 360개월</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div class="relative">
+                  <input id="inputYears" type="number" min="0" max="50" value="30"
+                    class="w-full pl-3.5 pr-8 py-2.5 text-base font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition" />
+                  <span class="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-500">년</span>
+                </div>
+                <div class="relative">
+                  <input id="inputMonths" type="number" min="0" max="11" value="0"
+                    class="w-full pl-3.5 pr-11 py-2.5 text-base font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition" />
+                  <span class="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-500">개월</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 상환 방식 선택 (세그먼트 컨트롤) -->
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5">상환 방식</label>
+            <div class="grid grid-cols-3 gap-2 p-1 bg-slate-100 rounded-xl" role="radiogroup" aria-label="상환 방식 선택">
+              <label class="cursor-pointer">
+                <input type="radio" name="repaymentType" value="equal_principal" checked class="peer sr-only" />
+                <div class="py-2.5 px-2 text-center text-xs sm:text-sm font-semibold rounded-lg text-slate-600 peer-checked:bg-white peer-checked:text-brand-600 peer-checked:shadow-sm transition">
+                  원금균등상환
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="repaymentType" value="equal_payment" class="peer sr-only" />
+                <div class="py-2.5 px-2 text-center text-xs sm:text-sm font-semibold rounded-lg text-slate-600 peer-checked:bg-white peer-checked:text-brand-600 peer-checked:shadow-sm transition">
+                  원리금균등상환
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="repaymentType" value="bullet" class="peer sr-only" />
+                <div class="py-2.5 px-2 text-center text-xs sm:text-sm font-semibold rounded-lg text-slate-600 peer-checked:bg-white peer-checked:text-brand-600 peer-checked:shadow-sm transition">
+                  만기일시상환
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- 우측 추가 상환(중도상환) 옵션 (5컬럼) -->
+        <div class="lg:col-span-5 bg-slate-50 rounded-2xl border border-slate-200/80 p-4 sm:p-5 space-y-4">
+          <div class="flex items-center gap-2 pb-2 border-b border-slate-200/70">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <h3 class="text-sm font-bold text-slate-800">추가 상환(중도상환) 옵션</h3>
+          </div>
+
+          <!-- 매월 고정 추가상환액 -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="inputExtraMonthly" class="text-xs sm:text-sm font-semibold text-slate-700">매월 고정 추가상환액</label>
+              <span id="extraMonthlyKorean" class="text-xs font-semibold text-emerald-600">0원</span>
+            </div>
+            <div class="relative">
+              <input id="inputExtraMonthly" type="text" inputmode="numeric" value="0"
+                class="w-full pl-3.5 pr-9 py-2 text-sm sm:text-base font-semibold text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition" />
+              <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs sm:text-sm font-medium text-slate-500">원</span>
+            </div>
+          </div>
+
+          <!-- 이자 감소분 자동 재투입 (스노우볼) -->
+          <div id="snowballBox" class="bg-white rounded-xl border border-slate-200 p-3.5 transition">
+            <label class="flex items-start gap-3 cursor-pointer">
+              <input id="checkSnowball" type="checkbox"
+                class="mt-0.5 w-4 h-4 text-brand-600 border-slate-300 rounded focus:ring-brand-500" />
+              <div class="flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-xs sm:text-sm font-bold text-slate-800">이자 감소분 자동 재투입 (스노우볼)</span>
+                  <span class="px-1.5 py-0.5 text-[10px] font-semibold bg-brand-50 text-brand-700 rounded">원금균등 전용</span>
+                </div>
+                <p id="snowballDesc" class="text-xs text-slate-500 mt-1 leading-relaxed">
+                  매월 줄어드는 이자 차액만큼 원금을 추가 상환해 초기 월 예산을 고정 유지하며 완납 기간을 대폭 단축합니다.
+                </p>
+              </div>
+            </label>
+          </div>
+
+          <!-- 일시 중도상환 (선택 입력) -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700">일시 중도상환 (선택)</label>
+              <span id="lumpSumKorean" class="text-xs font-medium text-slate-500">0원</span>
+            </div>
+            <div class="grid grid-cols-12 gap-2">
+              <div class="col-span-4 relative">
+                <input id="inputLumpMonth" type="number" min="1" max="600" value="12"
+                  class="w-full pl-3 pr-9 py-2 text-sm font-semibold text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 transition" />
+                <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-500">회차</span>
+              </div>
+              <div class="col-span-8 relative">
+                <input id="inputLumpAmount" type="text" inputmode="numeric" value="0"
+                  class="w-full pl-3 pr-8 py-2 text-sm font-semibold text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 transition" />
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">원</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 핵심 결과 요약 카드 (KPI 4개) -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- KPI 1: 첫 달 총 납입액 -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
+        <div>
+          <span class="text-xs font-semibold text-slate-500">첫 달 총 납입액</span>
+          <div id="kpiFirstPay" class="text-2xl font-bold text-slate-900 mt-1.5 tracking-tight">0원</div>
+        </div>
+        <div id="kpiFirstPayDetail" class="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500 space-y-1">
+          <!-- 동적 채움 -->
+        </div>
+      </div>
+
+      <!-- KPI 2: 예상 완납 기간 -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-slate-500">예상 완납 기간</span>
+            <span id="kpiSavedPeriodBadge" class="hidden px-2 py-0.5 text-xs font-bold bg-emerald-50 text-emerald-700 rounded-full">0개월 단축</span>
+          </div>
+          <div id="kpiPeriod" class="text-2xl font-bold text-slate-900 mt-1.5 tracking-tight">0년 0개월</div>
+          <div id="kpiPeriodMonths" class="text-xs text-slate-500 mt-0.5">총 0회차</div>
+        </div>
+        <div id="kpiBasePeriodCompare" class="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500">
+          기본 상환: 0년 0개월
+        </div>
+      </div>
+
+      <!-- KPI 3: 누적 총 이자액 -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
+        <div>
+          <span class="text-xs font-semibold text-slate-500">누적 총 이자액</span>
+          <div id="kpiTotalInterest" class="text-2xl font-bold text-slate-900 mt-1.5 tracking-tight">0원</div>
+        </div>
+        <div class="mt-3 pt-3 border-t border-slate-100">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-500">총 이자 절감액</span>
+            <span id="kpiSavedInterest" class="font-bold text-emerald-600">0원</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 4: 총 상환 원리금 합계 -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
+        <div>
+          <span class="text-xs font-semibold text-slate-500">총 상환 원리금 합계</span>
+          <div id="kpiTotalPayment" class="text-2xl font-bold text-brand-600 mt-1.5 tracking-tight">0원</div>
+        </div>
+        <div id="kpiPrincipalRatio" class="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500">
+          원금 + 총 이자 합계
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 시각화 차트 영역 (Chart.js) -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">상환 시뮬레이션 차트</h2>
+          <p id="chartSubtitle" class="text-xs text-slate-500 mt-0.5">기본 상환 대비 추가상환 적용 시 잔여 원금 감소 추이를 비교합니다.</p>
+        </div>
+        <!-- 차트 탭 전환 -->
+        <div class="inline-flex p-1 bg-slate-100 rounded-xl self-start sm:self-auto">
+          <button id="tabChartBalance" type="button" class="px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-white text-brand-600 shadow-sm transition">
+            잔여 원금 추이 비교
+          </button>
+          <button id="tabChartMonthly" type="button" class="px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+            월별 납입금 구성 변화
+          </button>
+        </div>
+      </div>
+
+      <div class="relative w-full h-72 sm:h-96">
+        <canvas id="mainChart"></canvas>
+      </div>
+    </section>
+
+    <!-- 4. 상세 상환 스케줄표 -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">상세 상환 스케줄표</h2>
+          <p class="text-xs text-slate-500 mt-0.5">연도별 요약 또는 전체 회차별 납입 내역을 확인할 수 있습니다.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- 연도별 / 월별 토글 -->
+          <div class="inline-flex p-1 bg-slate-100 rounded-xl">
+            <button id="btnViewYearly" type="button" class="px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg bg-white text-brand-600 shadow-sm transition">
+              연도별 요약 보기
+            </button>
+            <button id="btnViewMonthly" type="button" class="px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+              월별 전체 보기
+            </button>
+          </div>
+          <!-- CSV 다운로드 -->
+          <button id="btnDownloadCsv" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            CSV 다운로드
+          </button>
+        </div>
+      </div>
+
+      <!-- 테이블 컨테이너 -->
+      <div class="overflow-x-auto custom-scrollbar max-h-[540px]">
+        <table class="w-full text-right border-collapse whitespace-nowrap">
+          <thead class="bg-slate-50 sticky top-0 z-10 border-b border-slate-200 text-xs font-semibold text-slate-600">
+            <tr>
+              <th id="thPeriodCol" class="py-3.5 px-4 text-center">연차</th>
+              <th class="py-3.5 px-4">기본 원금</th>
+              <th class="py-3.5 px-4">추가 원금<span class="block text-[10px] font-normal text-slate-400">(고정+이자감소분+일시)</span></th>
+              <th class="py-3.5 px-4">납입 이자</th>
+              <th class="py-3.5 px-4">총 납입액</th>
+              <th class="py-3.5 px-4">납입 후 잔여 원금</th>
+              <th class="py-3.5 px-4">누적 이자</th>
+            </tr>
+          </thead>
+          <tbody id="scheduleBody" class="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
+            <!-- 동적 렌더링 -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. 제작자 블로그 이동 영역 -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div class="text-center sm:text-left">
+        <h3 class="text-sm font-bold text-slate-800">제작자 블로그에서 더 많은 무료 도구·IT 실무 팁 보기</h3>
+        <p class="text-xs text-slate-500 mt-0.5">엑셀·파워쉘 자동화, SAP 실무, AI 활용 팁을 확인하실 수 있습니다.</p>
+      </div>
+      <a id="btnCreatorBlog" href="https://blog.naver.com/sosapdlfrl" target="_blank" rel="noopener noreferrer"
+        class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition shrink-0">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+        </svg>
+        <span>제작자 네이버 블로그 이동</span>
+      </a>
+    </section>
+
+  </main>
+
+  <!-- 푸터 -->
+  <footer class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400">
+    * 본 시뮬레이터는 월 단위 원리금 계산 공식을 적용한 참고용 도구이며, 실제 금융기관의 일할 계산(월별 일수 차이) 및 중도상환수수료 조건에 따라 소액의 오차가 발생할 수 있습니다.
+  </footer>
+
+  <!-- 토스트 알림 (alert 대체) -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-slate-900 text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-lg pointer-events-none">
+    알림 메시지
+  </div>
+
+  <script>
+    // =========================================================
+    // [배포 설정] 제작자 네이버 블로그 주소 (필요 시 게시글 URL로 변경)
+    // =========================================================
+    const NAVER_BLOG_HOME_URL = 'https://blog.naver.com/sosapdlfrl';
+
+    /**
+     * 잔여 대출 상환 시뮬레이터 핵심 로직
+     * - 원금균등상환(스노우볼 옵션 포함), 원리금균등상환, 만기일시상환 지원
+     * - 기본 상환 vs 추가 상환 시나리오 동시 계산 및 비교
+     */
+
+    // 기본값 상수
+    const DEFAULTS = {
+      balance: 100000000,
+      rate: 4.0,
+      years: 30,
+      months: 0,
+      repaymentType: 'equal_principal',
+      extraMonthly: 0,
+      snowball: false,
+      lumpMonth: 12,
+      lumpAmount: 0,
+    };
+
+    // 상태 변수
+    let activeChartTab = 'balance'; // 'balance' | 'monthly'
+    let activeTableView = 'yearly'; // 'yearly' | 'monthly'
+    let chartInstance = null;
+    let lastSimResult = null;
+    let toastTimer = null;
+
+    // DOM 요소 참조
+    const els = {
+      inputBalance: document.getElementById('inputBalance'),
+      balanceKorean: document.getElementById('balanceKorean'),
+      inputRate: document.getElementById('inputRate'),
+      inputYears: document.getElementById('inputYears'),
+      inputMonths: document.getElementById('inputMonths'),
+      totalMonthsBadge: document.getElementById('totalMonthsBadge'),
+      inputExtraMonthly: document.getElementById('inputExtraMonthly'),
+      extraMonthlyKorean: document.getElementById('extraMonthlyKorean'),
+      checkSnowball: document.getElementById('checkSnowball'),
+      snowballBox: document.getElementById('snowballBox'),
+      snowballDesc: document.getElementById('snowballDesc'),
+      inputLumpMonth: document.getElementById('inputLumpMonth'),
+      inputLumpAmount: document.getElementById('inputLumpAmount'),
+      lumpSumKorean: document.getElementById('lumpSumKorean'),
+
+      kpiFirstPay: document.getElementById('kpiFirstPay'),
+      kpiFirstPayDetail: document.getElementById('kpiFirstPayDetail'),
+      kpiPeriod: document.getElementById('kpiPeriod'),
+      kpiPeriodMonths: document.getElementById('kpiPeriodMonths'),
+      kpiSavedPeriodBadge: document.getElementById('kpiSavedPeriodBadge'),
+      kpiBasePeriodCompare: document.getElementById('kpiBasePeriodCompare'),
+      kpiTotalInterest: document.getElementById('kpiTotalInterest'),
+      kpiSavedInterest: document.getElementById('kpiSavedInterest'),
+      kpiTotalPayment: document.getElementById('kpiTotalPayment'),
+      kpiPrincipalRatio: document.getElementById('kpiPrincipalRatio'),
+
+      tabChartBalance: document.getElementById('tabChartBalance'),
+      tabChartMonthly: document.getElementById('tabChartMonthly'),
+      chartSubtitle: document.getElementById('chartSubtitle'),
+      mainChart: document.getElementById('mainChart'),
+
+      btnViewYearly: document.getElementById('btnViewYearly'),
+      btnViewMonthly: document.getElementById('btnViewMonthly'),
+      btnDownloadCsv: document.getElementById('btnDownloadCsv'),
+      thPeriodCol: document.getElementById('thPeriodCol'),
+      scheduleBody: document.getElementById('scheduleBody'),
+
+      btnCalculate: document.getElementById('btnCalculate'),
+      btnResetTop: document.getElementById('btnResetTop'),
+      btnResetBalance: document.getElementById('btnResetBalance'),
+      toast: document.getElementById('toast'),
+    };
+
+    // 유틸리티: 문자열에서 숫자만 추출
+    function parseNumber(str) {
+      if (typeof str === 'number') return isNaN(str) ? 0 : str;
+      const cleaned = String(str || '').replace(/[^0-9]/g, '');
+      return cleaned ? parseInt(cleaned, 10) : 0;
+    }
+
+    // 유틸리티: 천 단위 콤마 포맷
+    function formatComma(num) {
+      return Math.round(num || 0).toLocaleString('ko-KR');
+    }
+
+    // 유틸리티: 원 단위 한글 표기 (예: 1억 500만 원)
+    function formatKoreanCurrency(num) {
+      const n = Math.floor(Math.abs(num || 0));
+      if (n === 0) return '0원';
+      const eok = Math.floor(n / 100000000);
+      const man = Math.floor((n % 100000000) / 10000);
+      const rest = n % 10000;
+      const parts = [];
+      if (eok > 0) parts.push(`${eok.toLocaleString('ko-KR')}억`);
+      if (man > 0) parts.push(`${man.toLocaleString('ko-KR')}만`);
+      if (rest > 0 && eok === 0) parts.push(`${rest.toLocaleString('ko-KR')}`);
+      return `${parts.join(' ')} 원`.replace('  ', ' ');
+    }
+
+    // 유틸리티: 개월 수를 'X년 Y개월'로 변환
+    function formatPeriod(months) {
+      const m = Math.max(0, Math.round(months || 0));
+      const y = Math.floor(m / 12);
+      const rem = m % 12;
+      if (y === 0) return `${rem}개월`;
+      if (rem === 0) return `${y}년`;
+      return `${y}년 ${rem}개월`;
+    }
+
+    // 토스트 알림 표시
+    function showToast(msg) {
+      els.toast.textContent = msg;
+      els.toast.classList.remove('translate-y-20', 'opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        els.toast.classList.add('translate-y-20', 'opacity-0');
+      }, 2600);
+    }
+
+    // 선택된 상환 방식 가져오기
+    function getRepaymentType() {
+      const checked = document.querySelector('input[name="repaymentType"]:checked');
+      return checked ? checked.value : 'equal_principal';
+    }
+
+    // 스노우볼 체크박스 활성/비활성 UI 업데이트
+    function updateSnowballUI() {
+      const type = getRepaymentType();
+      if (type === 'equal_principal') {
+        els.checkSnowball.disabled = false;
+        els.snowballBox.classList.remove('opacity-60', 'bg-slate-100');
+        els.snowballBox.classList.add('bg-white');
+        els.snowballDesc.textContent =
+          '매월 줄어드는 이자 차액만큼 원금을 추가 상환해 초기 월 예산을 고정 유지하며 완납 기간을 대폭 단축합니다.';
+      } else {
+        els.checkSnowball.disabled = true;
+        els.snowballBox.classList.add('opacity-60', 'bg-slate-100');
+        els.snowballBox.classList.remove('bg-white');
+        els.snowballDesc.textContent =
+          type === 'equal_payment'
+            ? '원리금균등상환은 이미 월 납입액이 고정되어 있어 스노우볼 옵션이 적용되지 않습니다. (고정 추가상환액만 반영)'
+            : '만기일시상환은 원금균등과 구조가 달라 스노우볼 옵션이 적용되지 않습니다. (고정 추가상환액만 원금 차감)';
+      }
+    }
+
+    /**
+     * 단일 시나리오 상환 스케줄 계산 함수
+     * @param {Object} params - 대출 조건 파라미터
+     * @returns {Object} 월별/연도별 스케줄 및 요약 통계
+     */
+    function simulateLoan({ balance, annualRate, totalMonths, type, extraMonthly, snowball, lumpMonth, lumpAmount }) {
+      const monthlySchedule = [];
+      const yearlySchedule = [];
+
+      // 경계값 예외 처리
+      if (balance <= 0 || totalMonths <= 0) {
+        return {
+          monthlySchedule: [],
+          yearlySchedule: [],
+          totalMonthsUsed: 0,
+          totalInterest: 0,
+          totalPayment: 0,
+          firstMonth: { basePrincipal: 0, extraPrincipal: 0, interest: 0, totalPay: 0 },
+        };
+      }
+
+      const r = Math.max(0, annualRate) / 100 / 12;
+      let remaining = balance;
+      let cumulativeInterest = 0;
+      const initialInterest = balance * r;
+
+      // 원금균등 기본 원금 / 원리금균등 고정 PMT 계산
+      const equalBasePrincipal = balance / totalMonths;
+      const pmt =
+        r === 0
+          ? balance / totalMonths
+          : (balance * (r * Math.pow(1 + r, totalMonths))) / (Math.pow(1 + r, totalMonths) - 1);
+
+      const maxLoop = totalMonths; // 무한 루프 방지
+
+      for (let m = 1; m <= maxLoop; m++) {
+        if (remaining <= 0.5) break;
+
+        const interest = remaining * r;
+        let basePrincipal = 0;
+        let extraPrincipal = 0;
+
+        if (type === 'equal_principal') {
+          basePrincipal = equalBasePrincipal;
+          extraPrincipal = extraMonthly;
+          if (snowball) {
+            extraPrincipal += Math.max(0, initialInterest - interest);
+          }
+        } else if (type === 'equal_payment') {
+          basePrincipal = Math.max(0, pmt - interest);
+          extraPrincipal = extraMonthly;
+        } else if (type === 'bullet') {
+          // 만기일시상환: 평소 원금 0, 마지막 회차에 잔액 전액 상환
+          basePrincipal = m === totalMonths ? remaining : 0;
+          extraPrincipal = extraMonthly;
+        }
+
+        // 일시 중도상환 반영
+        if (lumpAmount > 0 && m === lumpMonth) {
+          extraPrincipal += lumpAmount;
+        }
+
+        // 잔여 원금 초과 방지 및 마지막 회차 정산
+        if (basePrincipal >= remaining) {
+          basePrincipal = remaining;
+          extraPrincipal = 0;
+        } else if (basePrincipal + extraPrincipal >= remaining) {
+          extraPrincipal = remaining - basePrincipal;
+        }
+
+        // 마지막 회차인데 아직 잔액이 남는 경우 (만기일시 또는 부동소수점 오차 보정)
+        if (m === totalMonths && remaining - (basePrincipal + extraPrincipal) > 0) {
+          basePrincipal += remaining - (basePrincipal + extraPrincipal);
+        }
+
+        remaining = Math.max(0, remaining - basePrincipal - extraPrincipal);
+        if (remaining < 1) remaining = 0; // 1원 미만 소수점 오차 정리
+
+        const totalPay = basePrincipal + extraPrincipal + interest;
+        cumulativeInterest += interest;
+
+        monthlySchedule.push({
+          month: m,
+          year: Math.ceil(m / 12),
+          basePrincipal,
+          extraPrincipal,
+          interest,
+          totalPay,
+          remaining,
+          cumulativeInterest,
+        });
+
+        if (remaining === 0) break;
+      }
+
+      // 연도별 요약 집계
+      const yearMap = new Map();
+      for (const row of monthlySchedule) {
+        if (!yearMap.has(row.year)) {
+          yearMap.set(row.year, {
+            year: row.year,
+            monthsCount: 0,
+            basePrincipal: 0,
+            extraPrincipal: 0,
+            interest: 0,
+            totalPay: 0,
+            remaining: row.remaining,
+            cumulativeInterest: row.cumulativeInterest,
+          });
+        }
+        const yObj = yearMap.get(row.year);
+        yObj.monthsCount += 1;
+        yObj.basePrincipal += row.basePrincipal;
+        yObj.extraPrincipal += row.extraPrincipal;
+        yObj.interest += row.interest;
+        yObj.totalPay += row.totalPay;
+        yObj.remaining = row.remaining;
+        yObj.cumulativeInterest = row.cumulativeInterest;
+      }
+      yearMap.forEach((v) => yearlySchedule.push(v));
+
+      const firstMonth = monthlySchedule[0] || {
+        basePrincipal: 0,
+        extraPrincipal: 0,
+        interest: 0,
+        totalPay: 0,
+      };
+
+      return {
+        monthlySchedule,
+        yearlySchedule,
+        totalMonthsUsed: monthlySchedule.length,
+        totalInterest: cumulativeInterest,
+        totalPayment: balance + cumulativeInterest,
+        firstMonth,
+      };
+    }
+
+    // 전체 계산 실행 및 화면 갱신
+    function runSimulation() {
+      try {
+        const balance = parseNumber(els.inputBalance.value);
+        const annualRate = Math.max(0, parseFloat(els.inputRate.value) || 0);
+        const years = Math.max(0, parseInt(els.inputYears.value, 10) || 0);
+        const months = Math.max(0, Math.min(11, parseInt(els.inputMonths.value, 10) || 0));
+        const totalMonths = years * 12 + months;
+        const type = getRepaymentType();
+        const extraMonthly = parseNumber(els.inputExtraMonthly.value);
+        const snowball = type === 'equal_principal' && els.checkSnowball.checked;
+        const lumpMonth = Math.max(1, parseInt(els.inputLumpMonth.value, 10) || 1);
+        const lumpAmount = parseNumber(els.inputLumpAmount.value);
+
+        // 보조 텍스트 업데이트
+        els.balanceKorean.textContent = formatKoreanCurrency(balance);
+        els.extraMonthlyKorean.textContent = formatKoreanCurrency(extraMonthly);
+        els.lumpSumKorean.textContent = formatKoreanCurrency(lumpAmount);
+        els.totalMonthsBadge.textContent = `총 ${totalMonths.toLocaleString('ko-KR')}개월`;
+
+        // 1) 기본 상환 시나리오 (추가상환 없음)
+        const baseSim = simulateLoan({
+          balance,
+          annualRate,
+          totalMonths,
+          type,
+          extraMonthly: 0,
+          snowball: false,
+          lumpMonth: 0,
+          lumpAmount: 0,
+        });
+
+        // 2) 사용자 조건 적용 시나리오
+        const customSim = simulateLoan({
+          balance,
+          annualRate,
+          totalMonths,
+          type,
+          extraMonthly,
+          snowball,
+          lumpMonth,
+          lumpAmount,
+        });
+
+        lastSimResult = { baseSim, customSim, balance, totalMonths };
+
+        renderKPIs(baseSim, customSim, balance);
+        renderChart();
+        renderTable();
+      } catch (err) {
+        console.error('시뮬레이션 계산 오류:', err);
+        showToast('계산 중 오류가 발생했습니다. 입력값을 확인해 주세요.');
+      }
+    }
+
+    // KPI 카드 렌더링
+    function renderKPIs(baseSim, customSim, balance) {
+      const fm = customSim.firstMonth;
+      els.kpiFirstPay.textContent = `${formatComma(fm.totalPay)}원`;
+      els.kpiFirstPayDetail.innerHTML = `
+        <div class="flex justify-between"><span>기본 원금</span><span class="font-medium text-slate-700">${formatComma(fm.basePrincipal)}원</span></div>
+        <div class="flex justify-between"><span>초기 이자</span><span class="font-medium text-slate-700">${formatComma(fm.interest)}원</span></div>
+        <div class="flex justify-between"><span>첫 달 추가원금</span><span class="font-medium text-emerald-600">${formatComma(fm.extraPrincipal)}원</span></div>
+      `;
+
+      // 완납 기간 및 단축 기간
+      els.kpiPeriod.textContent = formatPeriod(customSim.totalMonthsUsed);
+      els.kpiPeriodMonths.textContent = `총 ${customSim.totalMonthsUsed.toLocaleString('ko-KR')}회차`;
+      els.kpiBasePeriodCompare.textContent = `기본 상환: ${formatPeriod(baseSim.totalMonthsUsed)} (${baseSim.totalMonthsUsed}회차)`;
+
+      const savedMonths = Math.max(0, baseSim.totalMonthsUsed - customSim.totalMonthsUsed);
+      if (savedMonths > 0) {
+        els.kpiSavedPeriodBadge.textContent = `${formatPeriod(savedMonths)} 단축`;
+        els.kpiSavedPeriodBadge.classList.remove('hidden');
+      } else {
+        els.kpiSavedPeriodBadge.classList.add('hidden');
+      }
+
+      // 누적 총 이자 및 절감액
+      els.kpiTotalInterest.textContent = `${formatComma(customSim.totalInterest)}원`;
+      const savedInterest = Math.max(0, baseSim.totalInterest - customSim.totalInterest);
+      els.kpiSavedInterest.textContent = savedInterest > 0 ? `${formatComma(savedInterest)}원 절감` : '0원';
+
+      // 총 상환 원리금 합계
+      els.kpiTotalPayment.textContent = `${formatComma(customSim.totalPayment)}원`;
+      const interestPct = customSim.totalPayment > 0 ? ((customSim.totalInterest / customSim.totalPayment) * 100).toFixed(1) : '0.0';
+      els.kpiPrincipalRatio.textContent = `원금 ${formatKoreanCurrency(balance)} · 이자 비중 ${interestPct}%`;
+    }
+
+    // Chart.js 렌더링
+    function renderChart() {
+      if (!lastSimResult) return;
+      const { baseSim, customSim } = lastSimResult;
+
+      if (chartInstance) {
+        chartInstance.destroy();
+      }
+
+      const ctx = els.mainChart.getContext('2d');
+
+      if (activeChartTab === 'balance') {
+        els.chartSubtitle.textContent = '기본 상환 대비 추가상환 조건 적용 시 연도별 잔여 원금 감소 곡선을 비교합니다.';
+
+        const maxYear = Math.max(baseSim.yearlySchedule.length, customSim.yearlySchedule.length);
+        const labels = ['현재'];
+        const baseData = [lastSimResult.balance];
+        const customData = [lastSimResult.balance];
+
+        for (let y = 1; y <= maxYear; y++) {
+          labels.push(`${y}년차`);
+          const bRow = baseSim.yearlySchedule.find((r) => r.year === y);
+          const cRow = customSim.yearlySchedule.find((r) => r.year === y);
+          baseData.push(bRow ? Math.round(bRow.remaining) : 0);
+          customData.push(cRow ? Math.round(cRow.remaining) : 0);
+        }
+
+        chartInstance = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: '추가상환 조건 적용 잔액',
+                data: customData,
+                borderColor: '#2563eb',
+                backgroundColor: 'rgba(37, 99, 235, 0.12)',
+                borderWidth: 2.5,
+                fill: true,
+                tension: 0.25,
+                pointRadius: maxYear > 25 ? 0 : 3,
+                pointHoverRadius: 5,
+              },
+              {
+                label: '기본 상환 시 잔액',
+                data: baseData,
+                borderColor: '#94a3b8',
+                borderDash: [5, 5],
+                borderWidth: 2,
+                fill: false,
+                tension: 0.25,
+                pointRadius: 0,
+                pointHoverRadius: 4,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { position: 'top', labels: { usePointStyle: true, font: { family: 'Inter, Noto Sans KR', size: 12 } } },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => `${ctx.dataset.label}: ${formatComma(ctx.parsed.y)}원`,
+                },
+              },
+            },
+            scales: {
+              y: {
+                beginAtZero: true,
+                grid: { color: '#f1f5f9' },
+                ticks: {
+                  callback: (val) => (val >= 100000000 ? `${(val / 100000000).toFixed(1)}억` : `${(val / 10000).toLocaleString()}만`),
+                  font: { size: 11 },
+                },
+              },
+              x: {
+                grid: { display: false },
+                ticks: { maxTicksLimit: 12, font: { size: 11 } },
+              },
+            },
+          },
+        });
+      } else {
+        els.chartSubtitle.textContent = '경과 연차별 월평균 [기본 원금], [추가 원금], [납입 이자]의 구성 비중 변화를 보여줍니다.';
+
+        const labels = customSim.yearlySchedule.map((r) => `${r.year}년차`);
+        const basePrincipalAvg = customSim.yearlySchedule.map((r) => Math.round(r.basePrincipal / r.monthsCount));
+        const extraPrincipalAvg = customSim.yearlySchedule.map((r) => Math.round(r.extraPrincipal / r.monthsCount));
+        const interestAvg = customSim.yearlySchedule.map((r) => Math.round(r.interest / r.monthsCount));
+
+        chartInstance = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: '기본 원금 (월평균)',
+                data: basePrincipalAvg,
+                backgroundColor: '#3b82f6',
+                borderRadius: 2,
+              },
+              {
+                label: '추가 원금 (월평균)',
+                data: extraPrincipalAvg,
+                backgroundColor: '#10b981',
+                borderRadius: 2,
+              },
+              {
+                label: '납입 이자 (월평균)',
+                data: interestAvg,
+                backgroundColor: '#f59e0b',
+                borderRadius: 2,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { position: 'top', labels: { usePointStyle: true, font: { family: 'Inter, Noto Sans KR', size: 12 } } },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => `${ctx.dataset.label}: ${formatComma(ctx.parsed.y)}원`,
+                },
+              },
+            },
+            scales: {
+              x: { stacked: true, grid: { display: false }, ticks: { maxTicksLimit: 15, font: { size: 11 } } },
+              y: {
+                stacked: true,
+                beginAtZero: true,
+                grid: { color: '#f1f5f9' },
+                ticks: {
+                  callback: (val) => `${(val / 10000).toLocaleString()}만`,
+                  font: { size: 11 },
+                },
+              },
+            },
+          },
+        });
+      }
+    }
+
+    // 상세 상환 스케줄표 렌더링
+    function renderTable() {
+      if (!lastSimResult) return;
+      const { customSim } = lastSimResult;
+
+      const rows = activeTableView === 'yearly' ? customSim.yearlySchedule : customSim.monthlySchedule;
+      els.thPeriodCol.textContent = activeTableView === 'yearly' ? '연차' : '회차';
+
+      if (rows.length === 0) {
+        els.scheduleBody.innerHTML = `
+          <tr>
+            <td colspan="7" class="py-10 text-center text-slate-400">표시할 상환 내역이 없습니다. 대출 원금과 기간을 입력해 주세요.</td>
+          </tr>
+        `;
+        return;
+      }
+
+      const html = rows
+        .map((r) => {
+          const periodLabel = activeTableView === 'yearly' ? `${r.year}년차` : `${r.month}회차`;
+          return `
+            <tr class="hover:bg-slate-50/80 transition">
+              <td class="py-3 px-4 text-center font-semibold text-slate-800">${periodLabel}</td>
+              <td class="py-3 px-4">${formatComma(r.basePrincipal)}원</td>
+              <td class="py-3 px-4 font-medium ${r.extraPrincipal > 0 ? 'text-emerald-600' : 'text-slate-400'}">${formatComma(r.extraPrincipal)}원</td>
+              <td class="py-3 px-4 text-amber-600">${formatComma(r.interest)}원</td>
+              <td class="py-3 px-4 font-semibold text-slate-900">${formatComma(r.totalPay)}원</td>
+              <td class="py-3 px-4 font-medium text-slate-700">${formatComma(r.remaining)}원</td>
+              <td class="py-3 px-4 text-slate-500">${formatComma(r.cumulativeInterest)}원</td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      els.scheduleBody.innerHTML = html;
+    }
+
+    // CSV 다운로드 (UTF-8 BOM 포함)
+    function downloadCSV() {
+      if (!lastSimResult) return;
+      const { customSim } = lastSimResult;
+      const isYearly = activeTableView === 'yearly';
+      const rows = isYearly ? customSim.yearlySchedule : customSim.monthlySchedule;
+
+      if (rows.length === 0) {
+        showToast('다운로드할 상환 스케줄 데이터가 없습니다.');
+        return;
+      }
+
+      const headers = [
+        isYearly ? '연차' : '회차',
+        '기본 원금(원)',
+        '추가 원금(원)',
+        '납입 이자(원)',
+        '총 납입액(원)',
+        '납입 후 잔여 원금(원)',
+        '누적 이자(원)',
+      ];
+
+      const lines = [headers.join(',')];
+      for (const r of rows) {
+        const label = isYearly ? `${r.year}년차` : `${r.month}회차`;
+        lines.push(
+          [
+            label,
+            Math.round(r.basePrincipal),
+            Math.round(r.extraPrincipal),
+            Math.round(r.interest),
+            Math.round(r.totalPay),
+            Math.round(r.remaining),
+            Math.round(r.cumulativeInterest),
+          ].join(',')
+        );
+      }
+
+      const csvContent = '\uFEFF' + lines.join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `대출상환스케줄_${isYearly ? '연도별' : '월별'}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      showToast('CSV 파일이 다운로드되었습니다.');
+    }
+
+    // 조건 초기화
+    function resetAll() {
+      els.inputBalance.value = formatComma(DEFAULTS.balance);
+      els.inputRate.value = DEFAULTS.rate;
+      els.inputYears.value = DEFAULTS.years;
+      els.inputMonths.value = DEFAULTS.months;
+      document.querySelector(`input[name="repaymentType"][value="${DEFAULTS.repaymentType}"]`).checked = true;
+      els.inputExtraMonthly.value = formatComma(DEFAULTS.extraMonthly);
+      els.checkSnowball.checked = DEFAULTS.snowball;
+      els.inputLumpMonth.value = DEFAULTS.lumpMonth;
+      els.inputLumpAmount.value = formatComma(DEFAULTS.lumpAmount);
+
+      updateSnowballUI();
+      runSimulation();
+      showToast('모든 조건이 기본값으로 초기화되었습니다.');
+    }
+
+    // 금액 입력창 자동 콤마 바인딩
+    function bindCommaInput(inputEl) {
+      inputEl.addEventListener('input', () => {
+        const val = parseNumber(inputEl.value);
+        inputEl.value = val === 0 ? '0' : formatComma(val);
+        runSimulation();
+      });
+    }
+
+    // 이벤트 리스너 등록
+    function initEvents() {
+      bindCommaInput(els.inputBalance);
+      bindCommaInput(els.inputExtraMonthly);
+      bindCommaInput(els.inputLumpAmount);
+
+      [els.inputRate, els.inputYears, els.inputMonths, els.inputLumpMonth].forEach((el) => {
+        el.addEventListener('input', runSimulation);
+      });
+
+      els.checkSnowball.addEventListener('change', runSimulation);
+
+      document.querySelectorAll('input[name="repaymentType"]').forEach((radio) => {
+        radio.addEventListener('change', () => {
+          updateSnowballUI();
+          runSimulation();
+        });
+      });
+
+      // 빠른 원금 증감 버튼
+      document.querySelectorAll('.quick-bal-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const delta = parseInt(btn.getAttribute('data-add-balance'), 10);
+          const current = parseNumber(els.inputBalance.value);
+          const next = Math.max(0, current + delta);
+          els.inputBalance.value = formatComma(next);
+          runSimulation();
+        });
+      });
+
+      els.btnResetBalance.addEventListener('click', () => {
+        els.inputBalance.value = '0';
+        runSimulation();
+      });
+
+      els.btnCalculate.addEventListener('click', () => {
+        runSimulation();
+        showToast('시뮬레이션 결과가 갱신되었습니다.');
+      });
+
+      els.btnResetTop.addEventListener('click', resetAll);
+
+      // 차트 탭 전환
+      els.tabChartBalance.addEventListener('click', () => {
+        activeChartTab = 'balance';
+        els.tabChartBalance.className = 'px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-white text-brand-600 shadow-sm transition';
+        els.tabChartMonthly.className = 'px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition';
+        renderChart();
+      });
+
+      els.tabChartMonthly.addEventListener('click', () => {
+        activeChartTab = 'monthly';
+        els.tabChartMonthly.className = 'px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-white text-brand-600 shadow-sm transition';
+        els.tabChartBalance.className = 'px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition';
+        renderChart();
+      });
+
+      // 테이블 뷰 전환
+      els.btnViewYearly.addEventListener('click', () => {
+        activeTableView = 'yearly';
+        els.btnViewYearly.className = 'px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg bg-white text-brand-600 shadow-sm transition';
+        els.btnViewMonthly.className = 'px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition';
+        renderTable();
+      });
+
+      els.btnViewMonthly.addEventListener('click', () => {
+        activeTableView = 'monthly';
+        els.btnViewMonthly.className = 'px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg bg-white text-brand-600 shadow-sm transition';
+        els.btnViewYearly.className = 'px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition';
+        renderTable();
+      });
+
+      els.btnDownloadCsv.addEventListener('click', downloadCSV);
+    }
+
+    // 초기 실행
+    window.addEventListener('DOMContentLoaded', () => {
+      const blogBtn = document.getElementById('btnCreatorBlog');
+      if (blogBtn && NAVER_BLOG_HOME_URL) {
+        blogBtn.href = NAVER_BLOG_HOME_URL.trim();
+      }
+      initEvents();
+      updateSnowballUI();
+      runSimulation();
+    });
+  </script>
+</body>
+</html>
